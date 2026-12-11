@@ -1,0 +1,9 @@
+{
+  "name": "qa-poc-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Small browser app for evaluating UI test automation tools",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

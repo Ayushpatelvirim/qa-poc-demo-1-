@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QA POC Task Board</title>
+  <style>
+    :root { font-family: Arial, sans-serif; color: #1f2937; background: #f3f5f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { max-width: 980px; margin: 48px auto; padding: 0 20px; }
+    .card { background: white; border: 1px solid #dce2ea; border-radius: 10px; padding: 24px; box-shadow: 0 3px 12px #1725540b; }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    .sub { color: #64748b; margin: 0 0 24px; }
+    label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; background: white; }
+    button { cursor: pointer; border: 0; border-radius: 6px; padding: 10px 14px; background: #155eef; color: white; font-weight: 600; }
+    button.secondary { background: #e8eef8; color: #1f2937; }
+    button.danger { background: #b42318; }
+    button.small { padding: 7px 10px; font-size: 13px; }
+    .row { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: 12px; align-items: end; }
+    .row > div { min-width: 0; }
+    .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 24px 0 12px; }
+    .toolbar input { max-width: 320px; }
+    .toolbar label { margin: 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #e5eaf0; }
+    th { color: #475467; font-size: 13px; }
+    td select { min-width: 135px; padding: 7px; }
+    .actions { display: flex; gap: 6px; }
+    .notice { min-height: 22px; margin-top: 12px; color: #067647; font-size: 14px; }
+    .error { color: #b42318; }
+    .hint { color: #667085; font-size: 13px; }
+    .top { display: flex; justify-content: space-between; align-items: start; gap: 20px; }
+    .hidden { display: none; }
+    @media (max-width: 700px) { .row { grid-template-columns: 1fr; } .toolbar { align-items: stretch; flex-direction: column; } .toolbar input { max-width: none; } table { font-size: 13px; } th, td { padding: 8px 5px; } .actions { flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section id="login" class="card" aria-labelledby="login-title">
+      <h1 id="login-title">QA POC Task Board</h1>
+      <p class="sub">Demo sign-in for testing automation tools</p>
+      <form id="login-form">
+        <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p class="hint">Demo account: qa@example.test / Demo123!</p>
+        <button type="submit">Sign in</button>
+        <div id="login-message" class="notice" role="status"></div>
+      </form>
+    </section>
+
+    <section id="board" class="card hidden" aria-labelledby="board-title">
+      <div class="top">
+        <div><h1 id="board-title">Task Board</h1><p class="sub">Create, find, update, and delete sample tasks.</p></div>
+        <button id="sign-out" class="secondary" type="button">Sign out</button>
+      </div>
+      <form id="task-form">
+        <div class="row">
+          <div><label for="task-title">Task name</label><input id="task-title" name="task-title" maxlength="80" placeholder="e.g., Verify sample order" required></div>
+          <div><label for="owner">Owner</label><input id="owner" name="owner" maxlength="40" placeholder="e.g., QA Tester" required></div>
+          <div><label for="priority">Priority</label><select id="priority" name="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
+          <div><button type="submit">Add task</button></div>
+        </div>
+        <div id="task-message" class="notice" role="status"></div>
+      </form>
+      <div class="toolbar">
+        <label for="search">Search tasks<input id="search" type="search" placeholder="Search by task or owner"></label>
+        <button id="reset-data" class="secondary" type="button">Reset demo data</button>
+      </div>
+      <table>
+        <thead><tr><th>Task</th><th>Owner</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="task-list"></tbody>
+      </table>
+    </section>
+  </main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let tasks = [];
+  const msg = (el, text, error = false) => { el.textContent = text; el.classList.toggle('error', error); };
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const api = async (url, options = {}) => {
+    const response = await fetch(url, {
+      credentials: 'same-origin',
+      ...options,
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    return data;
+  };
+  const draw = () => {
+    const query = $('search').value.trim().toLowerCase();
+    const rows = tasks.filter(t => `${t.title} ${t.owner}`.toLowerCase().includes(query));
+    $('task-list').innerHTML = rows.map(t => `<tr data-id="${escapeHtml(t.id)}"><td>${escapeHtml(t.title)}</td><td>${escapeHtml(t.owner)}</td><td>${escapeHtml(t.priority)}</td><td><select class="status" aria-label="Status for ${escapeHtml(t.title)}"><option ${t.status === 'Open' ? 'selected' : ''}>Open</option><option ${t.status === 'In Progress' ? 'selected' : ''}>In Progress</option><option ${t.status === 'Done' ? 'selected' : ''}>Done</option></select></td><td><div class="actions"><button class="small secondary edit" type="button">Edit</button><button class="small danger delete" type="button">Delete</button></div></td></tr>`).join('');
+    if (!rows.length) $('task-list').innerHTML = '<tr><td colspan="5">No tasks found</td></tr>';
+  };
+  const loadTasks = async () => { tasks = (await api('/api/tasks')).tasks; draw(); };
+
+  $('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await api('/api/login', { method: 'POST', body: JSON.stringify({ email: $('email').value, password: $('password').value }) });
+      $('login').classList.add('hidden'); $('board').classList.remove('hidden');
+      msg($('login-message'), '');
+      await loadTasks();
+    } catch (error) { msg($('login-message'), error.message, true); }
+  });
+  $('sign-out').addEventListener('click', async () => {
+    try { await api('/api/logout', { method: 'POST' }); } catch {}
+    $('board').classList.add('hidden'); $('login').classList.remove('hidden'); $('login-form').reset();
+  });
+  $('task-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const title = $('task-title').value.trim(), owner = $('owner').value.trim();
+    try {
+      await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title, owner, priority: $('priority').value }) });
+      await loadTasks(); e.target.reset(); $('priority').value = 'Medium'; msg($('task-message'), 'Task added successfully.');
+    } catch (error) { msg($('task-message'), error.message, true); }
+  });
+  $('search').addEventListener('input', draw);
+  $('reset-data').addEventListener('click', async () => {
+    try { tasks = (await api('/api/reset', { method: 'POST' })).tasks; $('search').value = ''; draw(); msg($('task-message'), 'Demo data reset.'); }
+    catch (error) { msg($('task-message'), error.message, true); }
+  });
+  $('task-list').addEventListener('change', async e => {
+    if (!e.target.matches('.status')) return;
+    const id = e.target.closest('tr').dataset.id;
+    try { await api(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) }); await loadTasks(); msg($('task-message'), 'Task status updated.'); }
+    catch (error) { msg($('task-message'), error.message, true); await loadTasks(); }
+  });
+  $('task-list').addEventListener('click', async e => {
+    const row = e.target.closest('tr'); if (!row) return;
+    const id = row.dataset.id, task = tasks.find(t => t.id === id);
+    if (e.target.matches('.delete')) {
+      try { await api(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }); await loadTasks(); msg($('task-message'), 'Task deleted.'); }
+      catch (error) { msg($('task-message'), error.message, true); }
+    }
+    if (e.target.matches('.edit')) {
+      const next = prompt('Update task name:', task.title);
+      if (next === null) return;
+      try { await api(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title: next.trim() }) }); await loadTasks(); msg($('task-message'), 'Task updated.'); }
+      catch (error) { msg($('task-message'), error.message, true); }
+    }
+  });
+})();
+
+</script>
+</body>
+</html>
